@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>A Mystery For You 🧩</title>
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@800&family=Special+Elite&display=swap" rel="stylesheet">
+    <style>
+        /* --- SETUP --- */
+        :root {
+            --bg-color: #222;
+            /* REPLACE THIS URL WITH YOUR HIGH-RES PHOTO */
+            --photo-url: url('https://images.unsplash.com/photo-1529626455594-4ff0802cfb7e?auto=format&fit=crop&w=1000&q=80');
+            --rows: 3;
+            --cols: 3;
+            /* Total width/height of the final puzzle image */
+            --puzzle-width: 300px; 
+            --puzzle-height: 400px;
+        }
+
+        body, html {
+            margin: 0;
+            padding: 0;
+            height: 100vh;
+            background-color: var(--bg-color);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            overflow: hidden;
+            font-family: 'Montserrat', sans-serif;
+        }
+
+        /* The container that holds the grid and catches the hover */
+        #puzzle-container {
+            width: var(--puzzle-width);
+            height: var(--puzzle-height);
+            position: relative;
+            /* A border to show where the final image will be */
+            border: 2px dashed rgba(255,255,255,0.2);
+        }
+
+        /* --- THE GRID --- */
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(var(--cols), 1fr);
+            grid-template-rows: repeat(var(--rows), 1fr);
+            width: 100%;
+            height: 100%;
+            /* Ensure the grid is above the border */
+            position: relative;
+            z-index: 2;
+        }
+
+        /* --- THE PUZZLE PIECES (TILES) --- */
+        .tile {
+            background-image: var(--photo-url);
+            background-size: var(--puzzle-width) var(--puzzle-height);
+            /* This aligns the image part correctly for each grid cell */
+            background-position: var(--bg-pos-x) var(--bg-pos-y);
+            
+            /* Magnetic physics settings */
+            transition: all 0.8s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+            
+            /* The pieces start scattered based on random CSS variables set in JS */
+            transform: translate(var(--randX), var(--randY)) rotate(var(--randRot));
+            opacity: 0.8;
+            box-shadow: 0 10px 20px rgba(0,0,0,0.3);
+            border: 1px solid rgba(255,255,255,0.1);
+
+            /* Gentle floating animation when scattered */
+            animation: floatAround 8s ease-in-out infinite alternate;
+            animation-delay: var(--randDelay);
+        }
+
+        /* --- THE SOLVED STATE (Triggered on Hover/Tap) --- */
+        /* When hovering the container, reset pieces to 0,0 */
+        #puzzle-container:hover .tile,
+        #puzzle-container.solved .tile {
+            transform: translate(0, 0) rotate(0deg) !important;
+            opacity: 1;
+            box-shadow: none;
+            border: none;
+            animation: none; /* Stop floating */
+            z-index: 10; /* Bring above the hint text */
+        }
+
+        /* Floating animation for scattered pieces */
+        @keyframes floatAround {
+            0% { margin-top: 0px; margin-left: 0px; }
+            100% { margin-top: 20px; margin-left: 10px; }
+        }
+
+        /* --- TEXT ELEMENTS --- */
+        .hint {
+            position: absolute;
+            top: -50px;
+            width: 100%;
+            text-align: center;
+            color: rgba(255,255,255,0.6);
+            letter-spacing: 1px;
+            pointer-events: none;
+        }
+
+        /* The final quote stamp */
+        #quote-stamp {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%) scale(2);
+            font-family: 'Special Elite', cursive; /* Stamp-like font */
+            color: #ff4d6d; /* Pink/Red stamp color */
+            font-size: 2rem;
+            text-transform: uppercase;
+            border: 3px solid #ff4d6d;
+            padding: 10px 20px;
+            opacity: 0; /* Hidden initially */
+            pointer-events: none;
+            z-index: 20;
+            text-shadow: 2px 2px 0px rgba(0,0,0,0.2);
+            box-shadow: inset 0 0 0 3px #ff4d6d, 0 0 10px rgba(255, 77, 109, 0.5);
+            transform-origin: center center;
+        }
+
+        /* Animation for the stamp slamming down */
+        #puzzle-container.solved #quote-stamp {
+            animation: stampSlam 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+            animation-delay: 1s; /* Wait 1s after puzzle solves */
+        }
+
+        @keyframes stampSlam {
+            0% { opacity: 0; transform: translate(-50%, -50%) scale(3) rotate(-15deg); }
+            100% { opacity: 0.9; transform: translate(-50%, -50%) scale(1) rotate(-5deg); }
+        }
+
+        /* Mobile Responsiveness */
+        @media (max-width: 600px) {
+            :root {
+                --puzzle-width: 80vw; /* Use viewport units on mobile */
+                --puzzle-height: 106vw; /* Maintain rough aspect ratio of a photo */
+            }
+            #quote-stamp { font-size: 1.5rem; }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="puzzle-container">
+        <div class="hint">Hover to solve the mystery...</div>
+        <div class="grid" id="grid">
+            </div>
+        <div id="quote-stamp">You complete me.</div>
+    </div>
+
+    <script>
+        const grid = document.getElementById('grid');
+        const container = document.getElementById('puzzle-container');
+        const rows = 3;
+        const cols = 3;
+        let isSolved = false;
+
+        // --- GENERATE THE PUZZLE TILES ---
+        for (let r = 0; r < rows; r++) {
+            for (let c = 0; c < cols; c++) {
+                const tile = document.createElement('div');
+                tile.classList.add('tile');
+
+                // 1. Calculate Background Position so the image fits together
+                // e.g., Column 0 is 0%, Column 1 is 50%, Column 2 is 100%
+                const posX = (c / (cols - 1)) * 100;
+                const posY = (r / (rows - 1)) * 100;
+                tile.style.setProperty('--bg-pos-x', `${posX}%`);
+                tile.style.setProperty('--bg-pos-y', `${posY}%`);
+
+                // 2. Generate Random Scatter Positions
+                // Spread them out between -300px and +300px away from center
+                const randX = Math.random() * 600 - 300;
+                const randY = Math.random() * 600 - 300;
+                const randRot = Math.random() * 360;
+                const randDelay = Math.random() * -5 + 's'; // Negative delay start animation instantly at different points
+
+                tile.style.setProperty('--randX', `${randX}px`);
+                tile.style.setProperty('--randY', `${randY}px`);
+                tile.style.setProperty('--randRot', `${randRot}deg`);
+                tile.style.setProperty('--randDelay', randDelay);
+
+                grid.appendChild(tile);
+            }
+        }
+
+        // --- HANDLE THE REVEAL ---
+        // We use both mouseenter (desktop) and touchstart (mobile)
+        ['mouseenter', 'touchstart'].forEach(evt => {
+            container.addEventListener(evt, () => {
+                if (!isSolved) {
+                    container.classList.add('solved');
+                    isSolved = true; // Prevent re-triggering
+                }
+            }, {passive: true});
+        });
+
+    </script>
+</body>
+</html>
